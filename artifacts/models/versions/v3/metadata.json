@@ -1,0 +1,84 @@
+{
+    "model_name": "fraud_detection_random_forest",
+    "model_type": "RandomForestClassifier",
+    "version": "v3",
+    "trained_at": "2026-12-06T04:59:53.343469+00:00",
+    "dataset": "data/raw/transactions.csv",
+    "total_samples": 5000,
+    "training_samples": 4000,
+    "testing_samples": 1000,
+    "features": [
+        "age",
+        "income",
+        "transaction_amount",
+        "transaction_count",
+        "account_age"
+    ],
+    "target": "fraud",
+    "random_state": 42,
+    "model_parameters": {
+        "bootstrap": true,
+        "ccp_alpha": 0.0,
+        "class_weight": null,
+        "criterion": "gini",
+        "max_depth": null,
+        "max_features": "sqrt",
+        "max_leaf_nodes": null,
+        "max_samples": null,
+        "min_impurity_decrease": 0.0,
+        "min_samples_leaf": 1,
+        "min_samples_split": 2,
+        "min_weight_fraction_leaf": 0.0,
+        "monotonic_cst": null,
+        "n_estimators": 100,
+        "n_jobs": -1,
+        "oob_score": false,
+        "random_state": 42,
+        "verbose": 0,
+        "warm_start": false
+    },
+    "metrics": {
+        "accuracy": 0.725,
+        "precision": 0.7574468085106383,
+        "recall": 0.688588007736944,
+        "f1_score": 0.7213779128672746,
+        "roc_auc": 0.785413938512921,
+        "confusion_matrix": [
+            [
+                369,
+                114
+            ],
+            [
+                161,
+                356
+            ]
+        ],
+        "classification_report": {
+            "0": {
+                "precision": 0.6962264150943396,
+                "recall": 0.7639751552795031,
+                "f1-score": 0.7285291214215203,
+                "support": 483.0
+            },
+            "1": {
+                "precision": 0.7574468085106383,
+                "recall": 0.688588007736944,
+                "f1-score": 0.7213779128672746,
+                "support": 517.0
+            },
+            "accuracy": 0.725,
+            "macro avg": {
+                "precision": 0.7268366118024889,
+                "recall": 0.7262815815082235,
+                "f1-score": 0.7249535171443975,
+                "support": 1000.0
+            },
+            "weighted avg": {
+                "precision": 0.7278773584905659,
+                "recall": 0.725,
+                "f1-score": 0.7248319465989753,
+                "support": 1000.0
+            }
+        }
+    }
+}

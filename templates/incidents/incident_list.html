@@ -1,0 +1,59 @@
+
+{% extends "base.html" %}
+{% load static %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/incidents.css' %}">
+{% endblock %}
+{% block content %}
+<div class="container">
+    <h1>Incident Management</h1>
+    <p>Review incidents and run the Incident Diagnosis Agent.</p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="incident-summary">
+        <p>Total incidents: {{ total_incidents }}</p>
+        <p>Open: {{ open_incidents }}</p>
+        <p>Investigating: {{ investigating_incidents }}</p>
+    </div>
+
+    {% for incident in incidents %}
+        <div class="incident-card">
+            <h3>#{{ incident.id }} — {{ incident.title }}</h3>
+
+            <p><strong>Type:</strong> {{ incident.get_incident_type_display }}</p>
+            <p><strong>Severity:</strong> {{ incident.severity|title }}</p>
+            <p><strong>Status:</strong> {{ incident.get_status_display }}</p>
+
+            {% if incident.model %}
+                <p><strong>Model:</strong> {{ incident.model.name }} ({{ incident.model.version }})</p>
+            {% else %}
+                <p><strong>Model:</strong> Not assigned</p>
+            {% endif %}
+
+            <p>{{ incident.description }}</p>
+
+            {% if incident.details.agent_diagnosis %}
+                <hr>
+                <h4>Diagnosis Agent Report</h4>
+                <p><strong>Root cause:</strong> {{ incident.details.agent_diagnosis.root_cause }}</p>
+                <p><strong>Confidence:</strong> {{ incident.details.agent_diagnosis.confidence|title }}</p>
+                <p><strong>Recommended action:</strong> {{ incident.details.agent_diagnosis.recommended_action|title }}</p>
+            {% endif %}
+
+            <form method="post" action="{% url 'incidents:run_diagnosis' incident.id %}">
+                {% csrf_token %}
+                <button type="submit">Run Diagnosis</button>
+            </form>
+        </div>
+    {% empty %}
+        <p>No incidents found.</p>
+    {% endfor %}
+</div>
+{% endblock %}
