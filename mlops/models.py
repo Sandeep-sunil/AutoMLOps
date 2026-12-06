@@ -21,6 +21,18 @@ class MLModel(models.Model):
         default="registered",
     )
 
+    artifact_path = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    metrics = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    is_active = models.BooleanField(default=False)
+
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -31,7 +43,12 @@ class MLModel(models.Model):
             models.UniqueConstraint(
                 fields=["name", "version"],
                 name="unique_ml_model_version",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(is_active=True),
+                name="unique_active_model_per_name",
+            ),
         ]
 
     def __str__(self):

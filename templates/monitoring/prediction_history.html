@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prediction History | AutoMLOps</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 40px;
+            background: #f4f6f9;
+        }
+
+        h1 {
+            color: #222;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            margin-top: 25px;
+        }
+
+        th, td {
+            padding: 12px;
+            border: 1px solid #ddd;
+            text-align: center;
+        }
+
+        th {
+            background: #263445;
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background: #f2f2f2;
+        }
+
+        .fraud {
+            color: red;
+            font-weight: bold;
+        }
+
+        .legitimate {
+            color: green;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>AutoMLOps - Prediction History</h1>
+
+    <p>Total predictions: {{ predictions|length }}</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Age</th>
+                <th>Income</th>
+                <th>Transaction Amount</th>
+                <th>Transaction Count</th>
+                <th>Account Age</th>
+                <th>Prediction</th>
+                <th>Fraud Probability</th>
+                <th>Created At</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for item in predictions %}
+            <tr>
+                <td>{{ item.prediction_id }}</td>
+                <td>{{ item.age }}</td>
+                <td>{{ item.income }}</td>
+                <td>{{ item.transaction_amount }}</td>
+                <td>{{ item.transaction_count }}</td>
+                <td>{{ item.account_age }}</td>
+
+                {% if item.prediction == 1 %}
+                    <td class="fraud">Fraud</td>
+                {% else %}
+                    <td class="legitimate">Legitimate</td>
+                {% endif %}
+
+                <td>{{ item.fraud_probability|floatformat:2 }}</td>
+                <td>{{ item.created_at|date:"d M Y, H:i" }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="9">No predictions available.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</body>
+</html>
