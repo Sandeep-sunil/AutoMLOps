@@ -37,6 +37,13 @@ def promote_candidate(candidate_version):
             raise FileNotFoundError(
                 f"Candidate artifact missing: {path}"
             )
+        # 2. Verify that the model artifact is loadable.
+            try:
+                joblib.load(candidate_model_path)
+            except Exception as error:
+                raise ValueError(
+                    f"Candidate model artifact is invalid: {error}"
+                ) from error
 
     # 2. Re-evaluate before promotion.
     evaluation = evaluate_candidate(candidate_version)
@@ -97,7 +104,7 @@ def promote_candidate(candidate_version):
     return registered_candidate
 
 
-def rollback_model(target_version, incident_id=None):
+def rollback_model(target_version, incident_id=None, action=None):
     """
     Restore a previously registered model version.
 
@@ -107,14 +114,27 @@ def rollback_model(target_version, incident_id=None):
 
     model_name = "fraud_detection_random_forest"
 
-    action = RemediationAction.objects.create(
-        incident_id=incident_id,
-        action_type="rollback",
-        status="running",
-        description=f"Rollback to model version {target_version}.",
-        started_at=timezone.now(),
-    )
+    if action is None:
+        action = RemediationAction.objects.create(
+            incident_id=incident_id,
+            action_type="rollback",
+            description=f"Rollback to model version {target_version}.",
+        )
 
+    if incident_id is not None and action.incident_id != incident_id:
+        raise ValueError("Remediation action does not belong to this incident.")
+
+    if action.action_type != "rollback":
+        raise ValueError("Remediation action is not a rollback action.")
+
+    if action.status != "pending":
+        raise ValueError(
+            f"Cannot execute rollback action with status: {action.status}"
+        )
+
+    action.status = "running"
+    action.started_at = timezone.now()
+    action.save(update_fields=["status", "started_at"])
     try:
         with transaction.atomic():
             # Lock registry records while changing the active version.

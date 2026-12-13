@@ -8,7 +8,7 @@ from incidents.models import Incident
 from src.automlops.models.train import train_model
 
 
-def execute_retraining(incident_id):
+def execute_retraining(incident_id , action =None):
     """
     Train a candidate model, evaluate it, and record
     whether it is eligible for promotion.
@@ -16,36 +16,35 @@ def execute_retraining(incident_id):
 
     incident = Incident.objects.get(id=incident_id)
 
-    action = RemediationAction.objects.create(
+    if action is None:
+        action = RemediationAction.objects.create(
         incident=incident,
         action_type="retrain",
-        status="running",
         description="Automatic candidate model retraining initiated.",
-        started_at=timezone.now(),
     )
+
+    if action.incident_id != incident.id:
+        raise ValueError("Remediation action does not belong to this incident.")
+
+    if action.action_type != "retrain":
+        raise ValueError("Remediation action is not a retraining action.")
+
+    if action.status != "pending":
+        raise ValueError(
+            f"Cannot execute retraining action with status: {action.status}"
+        )
+
+    action.status = "running"
+    action.started_at = timezone.now()
+    action.save(update_fields=["status", "started_at"])
 
     try:
         # 1. Train and save a new candidate version.
-        model, metrics = train_model()
+        model, metrics, candidate_version = train_model()
 
-        # 2. Identify the latest candidate version.
-        from pathlib import Path
-        from remediation.evaluation import VERSIONS_DIR
 
-        candidate_versions = [
-            path for path in VERSIONS_DIR.glob("v*")
-            if path.is_dir() and path.name[1:].isdigit()
-        ]
 
-        if not candidate_versions:
-            raise RuntimeError("No candidate model version was created.")
-
-        candidate_version = max(
-            candidate_versions,
-            key=lambda path: int(path.name[1:])
-        ).name
-
-        # 3. Evaluate the candidate.
+        # 2. Evaluate the candidate.
         evaluation = evaluate_candidate(candidate_version)
 
         action.metadata = {

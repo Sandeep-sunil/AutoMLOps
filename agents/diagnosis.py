@@ -35,15 +35,14 @@ def diagnose_incident(incident_id):
     ]
 
     # 2. Diagnose based on incident type.
+
     if incident.incident_type == "data_drift":
 
         drift_score = details.get("drift_score")
         drift_threshold = details.get("drift_threshold")
 
         if drift_score is not None:
-            evidence.append(
-                f"Observed drift score: {drift_score}"
-            )
+            evidence.append(f"Observed drift score: {drift_score}")
 
         if drift_threshold is not None:
             evidence.append(
@@ -61,6 +60,7 @@ def diagnose_incident(incident_id):
             )
             recommended_action = "retrain"
             confidence = "high"
+
         else:
             root_cause = (
                 "Data drift was reported, but the available "
@@ -70,22 +70,66 @@ def diagnose_incident(incident_id):
 
     elif incident.incident_type == "model_performance":
 
-        metrics = details.get(
-            "metrics",
-            incident.model.metrics if incident.model else {}
-        )
+        # Incident metrics take priority over registry metrics.
+        metrics = details.get("metrics")
+
+        # Support the flat incident.details format too.
+        if metrics is None:
+            flat_metric_keys = (
+                "recall",
+                "f1_score",
+                "roc_auc",
+            )
+
+            if any(key in details for key in flat_metric_keys):
+                metrics = {
+                    key: details[key]
+                    for key in flat_metric_keys
+                    if key in details
+                }
+
+        # Fall back to registered model metrics only if
+        # the incident contains no observed metrics.
+        if metrics is None:
+            metrics = (
+                incident.model.metrics
+                if incident.model else {}
+            )
+
+        if not isinstance(metrics, dict):
+            metrics = {}
 
         if metrics:
-            evidence.append(f"Available model metrics: {metrics}")
-
-        if not metrics:
-            root_cause = (
-                "Model performance degradation was reported, "
-                "but evaluation metrics are unavailable."
+            evidence.append(
+                f"Observed model metrics: {metrics}"
             )
+
+        required_metrics = [
+            "recall",
+            "f1_score",
+            "roc_auc",
+        ]
+
+        missing_metrics = [
+            metric
+            for metric in required_metrics
+            if metric not in metrics
+            or not isinstance(metrics[metric], (int, float))
+            or isinstance(metrics[metric], bool)
+        ]
+
+        if missing_metrics:
+
+            root_cause = (
+                "Model performance cannot be reliably evaluated. "
+                "Missing or invalid metrics: "
+                + ", ".join(missing_metrics)
+            )
+
             recommended_action = "escalate"
 
         else:
+
             from remediation.evaluation import (
                 MIN_RECALL,
                 MIN_F1_SCORE,
@@ -94,27 +138,32 @@ def diagnose_incident(incident_id):
 
             failures = []
 
-            if metrics.get("recall", 1) < MIN_RECALL:
+            if metrics["recall"] < MIN_RECALL:
                 failures.append("recall below threshold")
 
-            if metrics.get("f1_score", 1) < MIN_F1_SCORE:
+            if metrics["f1_score"] < MIN_F1_SCORE:
                 failures.append("F1 score below threshold")
 
-            if metrics.get("roc_auc", 1) < MIN_ROC_AUC:
+            if metrics["roc_auc"] < MIN_ROC_AUC:
                 failures.append("ROC-AUC below threshold")
 
             if failures:
+
                 root_cause = (
                     "Model evaluation metrics are below configured "
                     "thresholds: " + ", ".join(failures)
                 )
+
                 recommended_action = "retrain"
                 confidence = "high"
+
             else:
+
                 root_cause = (
                     "Available metrics do not confirm a threshold "
                     "violation. Further investigation is required."
                 )
+
                 recommended_action = "escalate"
 
     elif incident.incident_type == "pipeline_failure":
@@ -123,14 +172,19 @@ def diagnose_incident(incident_id):
             "The ML pipeline has been reported as failed. "
             "Pipeline logs and execution details require inspection."
         )
+
         recommended_action = "retry"
+
         evidence.append(
             "Incident type indicates a pipeline failure."
         )
 
     elif incident.incident_type == "prediction_anomaly":
 
-        probabilities = details.get("fraud_probabilities", [])
+        probabilities = details.get(
+            "fraud_probabilities", []
+        )
+
         threshold = details.get("anomaly_threshold")
 
         if probabilities:
@@ -144,36 +198,70 @@ def diagnose_incident(incident_id):
             )
 
         if probabilities and threshold is not None:
-            if any(
-                probability > threshold or probability < 0
+
+            invalid_probabilities = any(
+                not isinstance(probability, (int, float))
+                or isinstance(probability, bool)
+                or probability < 0
+                or probability > 1
                 for probability in probabilities
-            ):
+            )
+
+            threshold_violations = any(
+                probability > threshold
+                for probability in probabilities
+                if isinstance(probability, (int, float))
+                and not isinstance(probability, bool)
+            )
+
+            if invalid_probabilities:
+
+                root_cause = (
+                    "One or more prediction probabilities "
+                    "are outside the valid range of 0 to 1."
+                )
+
+                recommended_action = "escalate"
+                confidence = "high"
+
+            elif threshold_violations:
+
                 root_cause = (
                     "One or more prediction probabilities exceeded "
-                    "the configured anomaly bounds."
+                    "the configured anomaly threshold."
                 )
+
                 recommended_action = "escalate"
                 confidence = "medium"
+
             else:
+
                 root_cause = (
                     "The supplied probabilities do not violate "
                     "the configured anomaly threshold."
                 )
+
                 recommended_action = "escalate"
+
         else:
+
             root_cause = (
                 "Prediction anomaly was reported, but sufficient "
                 "prediction evidence is unavailable."
             )
+
             recommended_action = "escalate"
 
     else:
+
         root_cause = (
             "Unsupported incident type. Manual investigation is required."
         )
+
         recommended_action = "escalate"
 
     # 3. Include relevant operational history.
+
     history = [
         {
             "title": record.title,
@@ -196,6 +284,7 @@ def diagnose_incident(incident_id):
         )
 
     # 4. Prepare structured diagnosis.
+
     diagnosis = {
         "agent": "Incident Diagnosis Agent",
         "root_cause": root_cause,
@@ -207,29 +296,87 @@ def diagnose_incident(incident_id):
     }
 
     # 5. Persist diagnosis and pending recommendation.
+
     with transaction.atomic():
 
-        incident.details = {
-            **details,
+        locked_incident = Incident.objects.select_for_update().get(
+            id=incident_id
+        )
+
+        locked_incident.details = {
+            **(locked_incident.details or {}),
             "agent_diagnosis": diagnosis,
         }
 
-        if incident.status == "open":
-            incident.status = "investigating"
+        if locked_incident.status == "open":
+            locked_incident.status = "investigating"
 
-        incident.save(update_fields=["details", "status"])
-
-        action = RemediationAction.objects.create(
-            incident=incident,
-            model=incident.model,
-            action_type=recommended_action,
-            status="pending",
-            description=(
-                f"Diagnosis Agent recommendation: "
-                f"{recommended_action}. Root cause: {root_cause}"
-            ),
-            metadata=diagnosis,
+        locked_incident.save(
+            update_fields=["details", "status"]
         )
+
+        existing_action = (
+            RemediationAction.objects.filter(
+                incident=locked_incident,
+                status="pending",
+                metadata__agent="Incident Diagnosis Agent",
+            )
+            .order_by("-created_at")
+            .first()
+        )
+
+        if existing_action:
+
+            if existing_action.action_type == recommended_action:
+
+                action = existing_action
+                action.description = (
+                    f"Diagnosis Agent recommendation: "
+                    f"{recommended_action}. Root cause: {root_cause}"
+                )
+                action.metadata = diagnosis
+                action.save(
+                    update_fields=["description", "metadata"]
+                )
+
+            else:
+
+                existing_action.status = "cancelled"
+                existing_action.execution_result = (
+                    "Superseded by a new diagnosis recommendation."
+                )
+                existing_action.save(
+                    update_fields=[
+                        "status",
+                        "execution_result",
+                    ]
+                )
+
+                action = RemediationAction.objects.create(
+                    incident=locked_incident,
+                    model=locked_incident.model,
+                    action_type=recommended_action,
+                    status="pending",
+                    description=(
+                        f"Diagnosis Agent recommendation: "
+                        f"{recommended_action}. Root cause: {root_cause}"
+                    ),
+                    metadata=diagnosis,
+                )
+
+        else:
+
+            action = RemediationAction.objects.create(
+                incident=locked_incident,
+                model=locked_incident.model,
+                action_type=recommended_action,
+                status="pending",
+                description=(
+                    f"Diagnosis Agent recommendation: "
+                    f"{recommended_action}. Root cause: {root_cause}"
+                ),
+                metadata=diagnosis,
+            )
 
     return {
         "diagnosis": diagnosis,
