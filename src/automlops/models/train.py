@@ -236,7 +236,7 @@ def train_model():
     print(f"Metrics: {VERSION_METRICS_PATH}")
     print(f"Metadata: {VERSION_METADATA_PATH}")
 
-    return model, metrics
+    return model, metrics, version_name
 
 
 
